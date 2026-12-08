@@ -1,5 +1,6 @@
 import logging
 import base64
+import time
 from collections import defaultdict
 
 import pytz
@@ -11,6 +12,8 @@ from odoo.tools import float_compare
 from markupsafe import Markup
 
 _logger = logging.getLogger(__name__)
+
+TOC_PDF_RETRY_DELAYS = (1, 2, 3)  # seconds between PDF download attempts
 
 
 class StockPicking(models.Model):
@@ -312,7 +315,29 @@ class StockPicking(models.Model):
         })
 
         if self.toc_document_id:
-            self._download_and_attach_toc_pdf(access_token, document_type=document_type)
+            # TOConline may need a few seconds after creating the document before it can print it.
+            for delay in (*TOC_PDF_RETRY_DELAYS, None):
+                try:
+                    self._download_and_attach_toc_pdf(access_token, document_type=document_type)
+                    break
+                except UserError as e:
+                    if delay:
+                        time.sleep(delay)
+                        continue
+                    _logger.warning("TOConline PDF download failed for %s: %s", self.name, e)
+                    self.message_post(body=_(
+                        "%(type)s %(number)s was created in TOConline, but its PDF could not be downloaded. "
+                        "Use the \"Download TOConline PDF\" button to download it manually.",
+                        type=document_type, number=self.toc_document_no,
+                    ))
+
+    def action_toc_download_pdf(self):
+        """Manually download the TOConline PDF when the automatic download failed."""
+        for picking in self:
+            access_token = self.env["toc.api"].get_access_token(company=picking.company_id)
+            picking._download_and_attach_toc_pdf(
+                access_token, document_type=picking._toc_shipment_document_type() or "GR",
+            )
 
 
     def _prepare_gr_payload(self, lines, document_type="GR",

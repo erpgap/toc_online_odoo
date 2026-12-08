@@ -3,8 +3,14 @@
         <field name="model">stock.picking</field>
         <field name="inherit_id" ref="stock.view_picking_form"/>
         <field name="arch" type="xml">
+            <header position="inside">
+                <button name="action_toc_download_pdf" type="object" string="Download TOConline PDF"
+                        invisible="not toc_document_id or toc_pdf_attached"/>
+            </header>
             <group name="other_infos" position="inside">
                 <field name="toc_online_enabled" invisible="1"/>
+                <field name="toc_document_id" invisible="1"/>
+                <field name="toc_pdf_attached" invisible="1"/>
                 <field name="use_license_plate" invisible="not toc_online_enabled"/>
                 <field name="vehicle_id" invisible="not use_license_plate"/>
             </group>
